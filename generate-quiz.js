@@ -1,8 +1,24 @@
+
+const fetch = require('node-fetch');
+
 exports.handler = async (event, context) => {
-  // Only allow POST requests
+  // Handle preflight
+  if (event.httpMethod === 'OPTIONS') {
+    return {
+      statusCode: 200,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS'
+      },
+      body: ''
+    };
+  }
+
   if (event.httpMethod !== 'POST') {
     return {
       statusCode: 405,
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ error: 'Method not allowed' })
     };
   }
@@ -13,7 +29,18 @@ exports.handler = async (event, context) => {
     if (!topic) {
       return {
         statusCode: 400,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ error: 'Topic is required' })
+      };
+    }
+
+    const apiKey = process.env.OPENAI_API_KEY;
+    
+    if (!apiKey) {
+      return {
+        statusCode: 500,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ error: 'OpenAI API key not configured' })
       };
     }
 
@@ -41,7 +68,7 @@ Do not include any markdown formatting, code blocks, or extra text. Return pure 
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
+        'Authorization': `Bearer ${apiKey}`
       },
       body: JSON.stringify({
         model: 'gpt-3.5-turbo',
@@ -57,7 +84,7 @@ Do not include any markdown formatting, code blocks, or extra text. Return pure 
     const data = await response.json();
     
     if (!response.ok) {
-      throw new Error(data.error?.message || 'OpenAI API error');
+      throw new Error(data.error?.message || `OpenAI API error: ${response.status}`);
     }
 
     const content = data.choices[0].message.content;
@@ -66,7 +93,6 @@ Do not include any markdown formatting, code blocks, or extra text. Return pure 
     try {
       quiz = JSON.parse(content);
     } catch (e) {
-      // Try to extract JSON from potential markdown
       const jsonMatch = content.match(/\[[\s\S]*\]/);
       if (jsonMatch) {
         quiz = JSON.parse(jsonMatch[0]);
@@ -78,6 +104,7 @@ Do not include any markdown formatting, code blocks, or extra text. Return pure 
     return {
       statusCode: 200,
       headers: {
+        'Content-Type': 'application/json',
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Headers': 'Content-Type',
         'Access-Control-Allow-Methods': 'POST, OPTIONS'
@@ -88,7 +115,12 @@ Do not include any markdown formatting, code blocks, or extra text. Return pure 
   } catch (error) {
     return {
       statusCode: 500,
+      headers: {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*'
+      },
       body: JSON.stringify({ error: error.message })
     };
   }
 };
+
